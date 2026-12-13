@@ -427,6 +427,59 @@ export interface IndexQuote {
   [key: string]: any
 }
 
+// ===== 人工成交记录 (交易决策台标注) =====
+export interface TradeLogRecord {
+  id: string
+  symbol: string
+  side: 'buy' | 'sell'
+  trade_date: string
+  trade_time?: string | null
+  price: number
+  quantity: number
+  fee?: number | null
+  note?: string | null
+  created_at?: string | null
+}
+
+// ===== 分钟多周期 K =====
+export interface MinuteKlineBar {
+  datetime: string
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+  amount: number
+}
+
+export interface MinuteKlineResponse {
+  symbol: string
+  period: number
+  rows: MinuteKlineBar[]
+  has_more: boolean
+  earliest_date: string | null
+}
+
+/** 单日 1m 原始价 K, 供成交录入的价格/时分下拉使用 */
+export interface DayMinuteBar {
+  /** HH:MM (分钟K 结束时刻) */
+  time: string
+  open: number
+  high: number
+  low: number
+  close: number
+}
+
+export interface DayBarsResponse {
+  date: string
+  /** raw=原始价; legacy=旧复权基准, 候选价可能偏移 */
+  basis: string
+  has_data: boolean
+  bars: DayMinuteBar[]
+}
+
+export type TradeLogPayload = Omit<TradeLogRecord, 'id' | 'created_at'>
+
 // ===== Screener =====
 export interface ScreenerStrategy {
   id: string
@@ -3451,8 +3504,16 @@ export const api = {
     }>(
       `/api/kline/minute-range?symbol=${encodeURIComponent(symbol)}&days=${days}`,
     ),
-  indexDaily: (symbol: string, days = 120, dateRange?: { start: string; end: string }) =>
-    request<{
+  minuteKline: (symbol: string, period: number, before?: string | null, limit = 300) =>
+    request<MinuteKlineResponse>(
+      `/api/custom/minute-kline?symbol=${encodeURIComponent(symbol)}&period=${period}&limit=${limit}`
+      + (before ? `&before=${encodeURIComponent(before)}` : ''),
+    ),
+  minuteDayBars: (symbol: string, date: string) =>
+    request<DayBarsResponse>(
+      `/api/custom/minute-kline/day?symbol=${encodeURIComponent(symbol)}&date=${encodeURIComponent(date)}`,
+    ),
+  indexDaily: (symbol: string, days = 120, dateRange?: { start: string; end: string }) =>    request<{
       symbol: string
       name?: string
       index_info?: IndexInstrument
@@ -3624,6 +3685,24 @@ export const api = {
   watchlistClear: () =>
     request<{ removed: number }>('/api/watchlist', { method: 'DELETE' }),
   watchlistQuotes: () => request<{ quotes: Quote[] }>('/api/watchlist/quotes'),
+  tradeLogTrades: (symbol?: string) =>
+    request<{ trades: TradeLogRecord[] }>(
+      `/api/custom/trade-log/trades${symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''}`,
+    ),
+  createTradeLog: (body: TradeLogPayload) =>
+    request<TradeLogRecord>('/api/custom/trade-log/trades', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+  updateTradeLog: (id: string, body: TradeLogPayload) =>
+    request<TradeLogRecord>(`/api/custom/trade-log/trades/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+  deleteTradeLog: (id: string) =>
+    request<{ deleted: boolean; id: string }>(`/api/custom/trade-log/trades/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
   watchlistEnriched: (extColumns?: string) =>
     request<{
       rows: any[]

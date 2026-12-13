@@ -48,6 +48,14 @@ export const QK = {
   watchlistGroups:      ['watchlist-groups'] as const,
   watchlistPrepare:     (symbols: string[]) => ['watchlist-prepare', symbols] as const,
   watchlistQuotes:      ['watchlist-quotes'] as const,
+  /** 交易决策台 5 年日K窗口, 与个股分析的 250 日窗口分开缓存 */
+  tradingConsoleKline:  (symbol: string) => ['trading-console', 'kline', symbol] as const,
+  /** 人工成交记录 (按标的隔离; 增删改后失效) */
+  tradeLog:              (symbol: string) => ['trade-log', symbol] as const,
+  /** 分钟多周期 K 线 (游标分页, key 带标的与周期) */
+  minuteKline:           (symbol: string, period: number) => ['minute-kline', symbol, period] as const,
+  /** 单日分钟原始价 (录入成交时提供价格/时分下拉候选) */
+  minuteDayBars:         (symbol: string, date: string) => ['minute-day-bars', symbol, date] as const,
   watchlistEnriched:    (ext?: string) => ['watchlist-enriched', ext ?? ''] as const,
   // 异动边缘总览 (开启监控时才查询, 参数为 min_closeness/limit)
   abnormalOverview:     (minCloseness: number, limit: number) => ['abnormal-overview', minCloseness, limit] as const,

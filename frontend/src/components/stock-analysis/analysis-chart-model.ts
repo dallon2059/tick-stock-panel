@@ -77,6 +77,10 @@ export interface ChartMarker {
   label?: string
   color?: string
   above?: boolean
+  /** 自定义锚定价格 (如成交价); 缺省时按 above 贴 high/low */
+  value?: number
+  /** 缩略视图(可见 K 线较多)下仍然显示; 成交标记用 */
+  keep?: boolean
 }
 export interface ChartRange {
   start: string
@@ -283,9 +287,10 @@ export function buildAnalysisChartModel(input: AnalysisChartInput): AnalysisChar
     const row = rows[index]
     return [{
       time: row.date,
-      value: marker.above ? row.high : row.low,
+      value: marker.value ?? (marker.above ? row.high : row.low),
       text: marker.label ?? '',
       ...(marker.color ? { color: marker.color } : {}),
+      ...(marker.keep ? { keep: true } : {}),
     }]
   })
 

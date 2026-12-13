@@ -179,6 +179,37 @@ it('draws marker labels with their own color instead of the chart text color', (
   expect(painted).toEqual([{ text: '涨停', x: 15, y: 96, color: '#FACC15' }])
 })
 
+it('draws off-bar labels with a solid leader line and keeps them in compact mode', () => {
+  const { annotation, ctx, draw, painted } = setup({ dates, labels: [
+    { time: dates[1], value: 10, text: 'B', color: '#C74040', offset: 20, side: 'below', fontSize: 14, bold: true, keep: true },
+  ] })
+  annotation.setCompact(true)
+  draw()
+  expect(ctx.moveTo).toHaveBeenCalledExactlyOnceWith(20, 100)
+  expect(ctx.lineTo).toHaveBeenCalledExactlyOnceWith(20, 120)
+  expect(painted).toEqual([{ text: 'B', x: 17.5, y: 134, color: '#C74040' }])
+})
+
+it('flips off-bar labels to the other side when the preferred side would spill', () => {
+  const { ctx, draw, painted, priceToCoordinate } = setup({ dates, labels: [
+    { time: dates[1], value: 10, text: 'B', color: '#C74040', offset: 20, side: 'below', fontSize: 14, keep: true },
+  ] })
+  priceToCoordinate.mockReturnValue(180)
+  draw()
+  expect(ctx.moveTo).toHaveBeenCalledExactlyOnceWith(20, 180)
+  expect(ctx.lineTo).toHaveBeenCalledExactlyOnceWith(20, 160)
+  expect(painted).toEqual([{ text: 'B', x: 17.5, y: 160, color: '#C74040' }])
+})
+
+it('keeps off-bar labels visible when neither side has room by pinning them inside the pane', () => {
+  const { ctx, draw, painted } = setup({ dates, labels: [
+    { time: dates[1], value: 10, text: 'B', color: '#C74040', offset: 100, side: 'below', fontSize: 14, keep: true },
+  ] })
+  draw()
+  expect(ctx.lineTo).toHaveBeenCalledExactlyOnceWith(20, 184)
+  expect(painted).toEqual([{ text: 'B', x: 17.5, y: 198, color: '#C74040' }])
+})
+
 it('keeps level labels from overlapping in the right band and draws the prioritized one', () => {
   const { painted, draw } = setup({ dates, priceLines: [
     { value: 10, color: '#111111', label: '低位 A' },

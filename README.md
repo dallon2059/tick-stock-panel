@@ -593,6 +593,7 @@ PORT=3018                      # 服务端口
 | 文档                                                                                               | 内容                                                                 |
 | :--- | :--- |
 | [部署指南](./docs/deployment.md) | 部署方式(Dev / Docker / GH Actions)、老 CPU 兼容、更新代码、访问密码 |
+| [项目目录结构](./docs/project-structure.md) | 全仓库目录树、各目录职责、新功能放置决策表 |
 | [配置说明](./docs/configuration.md) | 所有 `.env` 配置项详解(数据源、AI、服务、密码、数据目录) |
 | [完整功能说明](./docs/features.md) | 各功能模块详细说明(策略/指标/回测/监控/个股分析/数据扩展/开放接口) |
 

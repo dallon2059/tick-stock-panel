@@ -1,0 +1,17 @@
+# 分析标的与基准（"对照组"是刻意的：结论几乎都是相对的）
+primary: 601398.SH
+
+benchmarks:
+  bank_etf: 512800.SH          # 银行板块基准（日线）
+  big4_peers:                  # 盘中银行 beta 的等权篮子（5 分钟线）
+    - 601288.SH
+    - 601939.SH
+    - 601988.SH
+  hk_listing: 1398.HK          # AH 比价（缺汇率，只用比价与分位）
+  index: 000001.SH
+  bond_proxy: 511260.SH        # 十年国债 ETF，价格与收益率反向，仅作代理
+
+data:
+  minute_start: "2024-01-01"
+  minute_freq: "5min"
+  sources: ["baostock", "腾讯港股", "东方财富(实时快照)"]
