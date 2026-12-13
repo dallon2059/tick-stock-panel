@@ -143,6 +143,30 @@ describe('buildAnalysisChartModel', () => {
     ])
     expect(rows[0].date).toBe('2026-10-29')
   })
+
+  it('anchors a marker at the supplied trade price instead of high/low', () => {
+    const model = buildAnalysisChartModel({
+      rows,
+      levels: levels(),
+      activeTypes: ['sr'],
+      markers: [{ date: '2026-10-30', label: 'B', color: '#C74040', above: true, value: 10.55 }],
+    })
+    expect(model.annotations.labels).toEqual([
+      { time: '2026-10-30', value: 10.55, text: 'B', color: '#C74040' },
+    ])
+  })
+
+  it('keeps trade markers visible when the chart shows many bars', () => {
+    const model = buildAnalysisChartModel({
+      rows,
+      levels: levels(),
+      activeTypes: ['sr'],
+      markers: [{ date: '2026-10-30', label: 'B', color: '#C74040', above: false, value: 10.55, keep: true }],
+    })
+    expect(model.annotations.labels).toEqual([
+      { time: '2026-10-30', value: 10.55, text: 'B', color: '#C74040', keep: true },
+    ])
+  })
 })
 
 describe('hitTestAnalysis', () => {

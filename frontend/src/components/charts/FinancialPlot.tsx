@@ -22,6 +22,8 @@ interface Props {
   paneHeights: number[]
   visibleBars?: number | 'all'
   intraday?: boolean
+  /** 分钟多周期K: 允许缩放/滑动, 时间轴显示时分, 但保留日K的默认视口逻辑 */
+  minuteKline?: boolean
   markers?: SeriesMarker<Time>[]
   annotations?: AnnotationData
   volumeLabels?: AnnotationData['labels']
@@ -29,6 +31,12 @@ interface Props {
   paneReadouts?: AnnotationData['readouts'][]
   linkedPrice?: number | null
   onHover?: (time: string | null) => void
+  /** 可见逻辑区间变化 (用于向左滑动时预取更早数据) */
+  onVisibleLogicalRangeChange?: (range: { from: number; to: number }) => void
+  /** 追加历史数据后恢复视口; key 变化时才应用一次 */
+  restoreRange?: { from: number; to: number; key: number }
+  /** 把视口移到指定时间; key 变化时才应用一次 */
+  focusTime?: { time: Time; key: number }
   /** 十字线价格与像素比例(仅主价格 pane)，供价位命中判断使用 */
   onCrosshairMove?: (point: { time: string; price: number; pixelsPerPrice: number } | null) => void
   onSelect?: (time: string) => void
@@ -54,6 +62,8 @@ export function FinancialPlot(props: Props) {
   const seriesRef = useRef(new Map<string, { api: ISeriesApi<SeriesType>; data: PlotData[]; pane: number; type: PlotSeries['type']; scale?: string }>())
   const propsRef = useRef(props); propsRef.current = props
   const scopeRef = useRef<string | null>(null)
+  const restoreKeyRef = useRef<number | null>(null)
+  const focusKeyRef = useRef<number | null>(null)
   const markerRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null)
   const annotationRef = useRef(new ChartAnnotations())
   const attachedMain = useRef<ISeriesApi<SeriesType> | null>(null)
@@ -70,8 +80,7 @@ export function FinancialPlot(props: Props) {
     const chart = createChart(host.current, {
       autoSize: true,
       handleScale: !propsRef.current.intraday,
-      handleScroll: !propsRef.current.intraday,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: theme.text,
+      handleScroll: !propsRef.current.intraday,      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: theme.text,
         // 归属声明与链接统一放在设置的关于页，避免每个画布重复显示角标。
         fontFamily: 'JetBrains Mono, monospace', fontSize: 11, attributionLogo: false,
         panes: { separatorColor: theme.border, separatorHoverColor: theme.crosshair, enableResize: !propsRef.current.intraday } },
@@ -84,16 +93,16 @@ export function FinancialPlot(props: Props) {
       timeScale: { borderColor: theme.border, minimumHeight: CHART_LAYOUT.timeAxis,
         // 右侧像素留白与 fixRightEdge 互斥: 固定右缘会钳制 rightOffset。
         rightOffset: 0, fixLeftEdge: true, fixRightEdge: !propsRef.current.intraday && !propsRef.current.rightOffsetPixels,
-        timeVisible: !!propsRef.current.intraday,
+        timeVisible: !!propsRef.current.intraday || !!propsRef.current.minuteKline,
         ...(propsRef.current.rightOffsetPixels ? { rightOffsetPixels: propsRef.current.rightOffsetPixels } : {}),
         lockVisibleTimeRangeOnResize: propsRef.current.visibleBars === 'all',
         // 20 日约 4820 个分钟位置，窄屏也要能完整适配所选时段。
-        minBarSpacing: propsRef.current.intraday ? 0.01 : 0.5,
+        minBarSpacing: propsRef.current.intraday || propsRef.current.minuteKline ? 0.01 : 0.5,
         tickMarkFormatter: (time: Time, kind: number) => {
           const key = timeKey(time)
           return typeof time === 'number' && kind >= 3 ? intradayTimeLabel(time).slice(11) : key.slice(5, 10)
         } },
-      localization: { locale: 'zh-CN', timeFormatter: (time: Time) => propsRef.current.intraday ? intradayTimeLabel(time) : timeKey(time) },
+      localization: { locale: 'zh-CN', timeFormatter: (time: Time) => propsRef.current.intraday || propsRef.current.minuteKline ? intradayTimeLabel(time) : timeKey(time) },
     })
     chartRef.current = chart
     let frame = 0, resizeFrame = 0
@@ -135,6 +144,7 @@ export function FinancialPlot(props: Props) {
     }
     const zoom = () => {
       const range = chart.timeScale().getVisibleLogicalRange()
+      if (range) propsRef.current.onVisibleLogicalRangeChange?.({ from: range.from, to: range.to })
       const compact = !!range && range.to - range.from > 60
       compactRef.current = compact
       annotationRef.current.setCompact(compact)
@@ -173,16 +183,17 @@ export function FinancialPlot(props: Props) {
 
   useEffect(() => {
     const intraday = !!props.intraday
+    const minuteKline = !!props.minuteKline
     // 分时固定完整时段；不能锁到最后一根实值，否则尚未到达的时段会被挤到左侧。
     chartRef.current?.applyOptions({
       handleScale: !intraday, handleScroll: !intraday,
       layout: { panes: { enableResize: !intraday } },
       rightPriceScale: { ...(intraday ? { autoScale: true } : {}), entireTextOnly: intraday,
         scaleMargins: intraday ? PRICE_MARGINS.intraday : PRICE_MARGINS.daily },
-      timeScale: { timeVisible: intraday, fixRightEdge: !intraday && !props.rightOffsetPixels, rightOffset: 0,
-        minBarSpacing: intraday ? 0.01 : 0.5, lockVisibleTimeRangeOnResize: props.visibleBars === 'all' },
+      timeScale: { timeVisible: intraday || minuteKline, fixRightEdge: !intraday && !props.rightOffsetPixels, rightOffset: 0,
+        minBarSpacing: intraday || minuteKline ? 0.01 : 0.5, lockVisibleTimeRangeOnResize: props.visibleBars === 'all' },
     })
-  }, [props.intraday, props.visibleBars])
+  }, [props.intraday, props.minuteKline, props.visibleBars])
 
   useEffect(() => {
     const chart = chartRef.current
@@ -296,9 +307,28 @@ export function FinancialPlot(props: Props) {
         }
       }
     } else if (view) chart.timeScale().setVisibleLogicalRange(view)
+    // 向左追加历史后恢复视口: 必须在默认 fitContent/visibleBars 之后执行
+    const restore = props.restoreRange
+    if (restore && restore.key !== restoreKeyRef.current) {
+      restoreKeyRef.current = restore.key
+      chart.timeScale().setVisibleLogicalRange({ from: restore.from, to: restore.to })
+    }
     if (reset) props.onHover?.(null)
     scopeRef.current = props.scope
-  }, [props.scope, props.series, props.paneHeights, props.intraday, props.visibleBars, props.pricePrecision])
+  }, [props.scope, props.series, props.paneHeights, props.intraday, props.visibleBars, props.pricePrecision, props.restoreRange])
+
+  // 定位到指定时间(点击成交记录跳转): 首次能算出坐标后以目标 K 为中心左右各留 60 根
+  useEffect(() => {
+    const chart = chartRef.current
+    const focus = props.focusTime
+    if (!chart || !focus || focus.key === focusKeyRef.current) return
+    const x = chart.timeScale().timeToCoordinate(focus.time)
+    if (x == null) return
+    const logical = chart.timeScale().coordinateToLogical(x)
+    if (logical == null) return
+    focusKeyRef.current = focus.key
+    chart.timeScale().setVisibleLogicalRange({ from: logical - 60, to: logical + 60 })
+  }, [props.focusTime, props.series])
 
   useEffect(() => {
     const lines = [...(props.annotations?.priceLines ?? [])]
@@ -311,5 +341,5 @@ export function FinancialPlot(props: Props) {
     markerRef.current?.setMarkers(markersForView(props.markers, compactRef.current))
   }, [props.annotations, props.markers, props.volumeLabels, props.paneTitles, props.paneReadouts, props.linkedPrice, props.series, props.pricePrecision, ct])
 
-  return <div ref={host} role="group" aria-label={props.intraday ? '分时价格与成交量图' : '日 K 与技术指标图'} data-chart-engine="lightweight" className="w-full min-w-0" style={{ height: props.height }} />
+  return <div ref={host} role="group" aria-label={props.intraday ? '分时价格与成交量图' : props.minuteKline ? '分钟K线与成交量图' : '日 K 与技术指标图'} data-chart-engine="lightweight" className="w-full min-w-0" style={{ height: props.height }} />
 }

@@ -21,7 +21,20 @@ export interface AnnotationData {
   gridColor?: string
   precision?: number
   verticals?: { time: Time; label?: string; color?: string }[]
-  labels?: { time: Time; value: number; text: string; color?: string }[]
+  labels?: {
+    time: Time
+    value: number
+    text: string
+    color?: string
+    /** 文字与锚点的像素间距; 设置后画实线从锚点连到文字 */
+    offset?: number
+    /** 文字在锚点上方还是下方, 缺省上方 */
+    side?: 'above' | 'below'
+    fontSize?: number
+    bold?: boolean
+    /** 缩略视图下仍然显示, 供成交标记等必须可见的标注使用 */
+    keep?: boolean
+  }[]
   textColor?: string
   title?: string
   readouts?: { text: string; color?: string }[]
@@ -179,9 +192,14 @@ export class ChartAnnotations implements ISeriesPrimitive<Time> {
         }
       }
       let labelRight = -Infinity
-      if (!this.compact) for (const label of this.data.labels ?? []) {
+      for (const label of this.data.labels ?? []) {
+        if (this.compact && !label.keep) continue
         const x = ts.timeToCoordinate(label.time), y = series.priceToCoordinate(label.value)
         if (x == null || y == null || x < 0 || x > width) continue
+        if (label.offset) {
+          this.drawLeaderLabel(ctx, label, x, y, width, height)
+          continue
+        }
         const textWidth = ctx.measureText(label.text).width
         if (x - textWidth / 2 < labelRight + 4) continue
         if (this.data.readouts?.length && y - 4 < headerBottom + 12) continue
@@ -191,5 +209,39 @@ export class ChartAnnotations implements ISeriesPrimitive<Time> {
       }
       ctx.restore()
     })
+  }
+
+  /** 远距离标注: 用实线从 K 线端拉出, 文字放大后贴在线的末端; 放不下时翻到另一侧。 */
+  private drawLeaderLabel(
+    ctx: CanvasRenderingContext2D,
+    label: NonNullable<AnnotationData['labels']>[number], x: number, y: number, width: number, height: number,
+  ) {
+    const size = label.fontSize ?? 13
+    const gap = label.offset ?? 16
+    const fits = (above: boolean) => {
+      const top = above ? y - gap - size : y + gap
+      return top >= 2 && top + size <= height - 2
+    }
+    const preferred = label.side !== 'below'
+    // 缩小时价格轴被压缩, 优先侧可能贴边: 先翻到另一侧, 两侧都挤不下才压回面板内
+    const above = fits(preferred) ? preferred : fits(!preferred) ? !preferred : preferred
+    const room = fits(above)
+    const top = room ? (above ? y - gap - size : y + gap) : Math.max(2, Math.min(height - 2 - size, above ? y - gap - size : y + gap))
+    const baseline = top + size
+    const lineEnd = room ? (above ? y - gap : y + gap) : (above ? top + size : top)
+    ctx.font = `${label.bold ? 'bold ' : ''}${size}px "JetBrains Mono", monospace`
+    const textWidth = ctx.measureText(label.text).width
+    const color = label.color ?? this.data.textColor ?? '#A1A1AA'
+    if (Math.abs(lineEnd - y) > 1) {
+      ctx.strokeStyle = color
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.moveTo(x, y)
+      ctx.lineTo(x, lineEnd)
+      ctx.stroke()
+    }
+    ctx.fillStyle = color
+    ctx.fillText(label.text, Math.max(3, Math.min(x - textWidth / 2, width - textWidth - 3)), baseline)
+    ctx.font = '10px "JetBrains Mono", monospace'
   }
 }
